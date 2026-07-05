@@ -14,7 +14,7 @@ if (!mcs_session_has('admin_logged_in') || mcs_session_get('admin_logged_in') !=
 $pdo = getDB();
 
 // Handle form submission BEFORE any output
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['change_password'])) {
     $settings = [
         'site_name' => sanitize($_POST['site_name']),
         'site_tagline' => sanitize($_POST['site_tagline']),
@@ -30,6 +30,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     flash('success', 'Settings saved successfully!');
+    redirect(baseUrl() . '/Admin/settings.php');
+}
+
+// Handle password change
+if (isset($_POST['change_password'])) {
+    $currentPassword = $_POST['current_password'] ?? '';
+    $newPassword = $_POST['new_password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+
+    $errors = [];
+
+    if (empty($currentPassword) || empty($newPassword) || empty($confirmPassword)) {
+        $errors[] = 'All password fields are required.';
+    } elseif (strlen($newPassword) < 6) {
+        $errors[] = 'New password must be at least 6 characters.';
+    } elseif ($newPassword !== $confirmPassword) {
+        $errors[] = 'New passwords do not match.';
+    } else {
+        $adminId = mcs_session_get('admin_user_id');
+        $stmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
+        $stmt->execute([$adminId]);
+        $admin = $stmt->fetch();
+
+        if (!$admin || !password_verify($currentPassword, $admin['password'])) {
+            $errors[] = 'Current password is incorrect.';
+        }
+    }
+
+    if (empty($errors)) {
+        $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+        $stmt = $pdo->prepare("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        $stmt->execute([$hash, $adminId]);
+        flash('success', 'Password changed successfully!');
+    } else {
+        flash('error', implode(' ', $errors));
+    }
+
     redirect(baseUrl() . '/Admin/settings.php');
 }
 
@@ -122,6 +159,44 @@ foreach ($stmt->fetchAll() as $row) {
             <button type="submit" class="flex-1 bg-[#C1121F] text-white py-3 rounded-lg font-semibold hover:bg-[#9B0F18] transition-colors">
                 <i class="fas fa-save mr-2"></i>Save Settings
             </button>
+        </div>
+    </form>
+
+    <!-- Password Change (separate form) -->
+    <form method="POST" class="mt-6">
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h2 class="text-xl font-bold text-[#111111] mb-6 flex items-center gap-2">
+                <i class="fas fa-lock text-[#C1121F]"></i>
+                Change Password
+            </h2>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-2">Current Password</label>
+                    <input type="password" name="current_password" required
+                           class="w-full px-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:border-[#C1121F] focus:ring-1 focus:ring-[#C1121F]">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-2">New Password</label>
+                    <input type="password" name="new_password" required minlength="6"
+                           class="w-full px-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:border-[#C1121F] focus:ring-1 focus:ring-[#C1121F]">
+                    <p class="text-sm text-gray-500 mt-1">At least 6 characters</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-600 mb-2">Confirm New Password</label>
+                    <input type="password" name="confirm_password" required
+                           class="w-full px-4 py-3 rounded-lg border border-gray-200 focus:outline-none focus:border-[#C1121F] focus:ring-1 focus:ring-[#C1121F]">
+                </div>
+            </div>
+
+            <div class="mt-6">
+                <button type="submit" name="change_password"
+                        class="bg-[#111111] text-white px-6 py-3 rounded-lg font-semibold hover:bg-gray-800 transition-colors">
+                    <i class="fas fa-key mr-2"></i>Change Password
+                </button>
+            </div>
         </div>
     </form>
 </div>
